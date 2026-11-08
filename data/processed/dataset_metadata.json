@@ -1,0 +1,31 @@
+{
+  "dataset_id": "stanfordnlp/imdb",
+  "dataset_revision": null,
+  "downloaded_at_utc": "2026-11-08T14:51:57.967845+00:00",
+  "source_paper": "Maas et al. (2011), Learning Word Vectors for Sentiment Analysis, ACL-HLT, https://aclanthology.org/P11-1015/",
+  "dataset_card": "https://huggingface.co/datasets/stanfordnlp/imdb",
+  "label_mapping": {
+    "0": "negative",
+    "1": "positive"
+  },
+  "train": {
+    "path": "data\\processed\\imdb_train.csv",
+    "rows": 25000,
+    "negative_label_0": 12500,
+    "positive_label_1": 12500,
+    "sha256": "a39c9a27aced37ca770d3372c1544bb3619aa433506014d45239841123a3f47c"
+  },
+  "test": {
+    "path": "data\\processed\\imdb_test.csv",
+    "rows": 25000,
+    "negative_label_0": 12500,
+    "positive_label_1": 12500,
+    "sha256": "12d6ffac0520c9a58b0461ce3b36e551335d8bc178d0815d52910a0c9f7c835b"
+  },
+  "environment": {
+    "python": "3.13.9 (tags/v3.13.9:8183fa5, Oct 14 2025, 14:09:13) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "datasets_version": "3.3.2"
+  },
+  "warning": "This metadata confirms dataset preparation only. It contains no model benchmark results."
+}

@@ -1,0 +1,66 @@
+{
+  "dataset_id": "stanfordnlp/imdb",
+  "dataset_revision": null,
+  "training_sizes": [
+    1000,
+    5000,
+    25000
+  ],
+  "seeds": [
+    42,
+    123,
+    2024,
+    7,
+    99
+  ],
+  "test_split": "test",
+  "train_split": "train",
+  "output_dir": "data/processed",
+  "metadata_path": "data/processed/dataset_metadata.json",
+  "train_export_path": "data/processed/imdb_train.csv",
+  "test_export_path": "data/processed/imdb_test.csv",
+  "distilbert": {
+    "model_name": "distilbert-base-uncased",
+    "max_length": 256,
+    "epochs": 2,
+    "train_batch_size": 16,
+    "eval_batch_size": 64,
+    "learning_rate": 2e-05,
+    "weight_decay": 0.01,
+    "warmup_ratio": 0.1,
+    "fp16": false,
+    "gradient_accumulation_steps": 1
+  },
+  "tfidf": {
+    "max_features": 50000,
+    "ngram_range": [
+      1,
+      2
+    ],
+    "min_df": 2,
+    "max_df": 0.95
+  },
+  "logistic_regression": {
+    "max_iter": 2000,
+    "C": 1.0
+  },
+  "naive_bayes": {
+    "alpha": 1.0
+  },
+  "inference": {
+    "batch_size": 64,
+    "warmup_batches": 2
+  },
+  "bootstrap": {
+    "n_resamples": 10000,
+    "confidence_level": 0.95,
+    "random_seed": 42
+  },
+  "notes": {
+    "test_set_policy": "Use the original fixed 25,000-row test split for every model and repetition.",
+    "sampling_policy": "For each seed, shuffle the official training split once; use nested prefixes of 1,000, 5,000, and 25,000 rows.",
+    "warmup_policy": "Record warmup separately and exclude it from all reported model comparisons.",
+    "hardware_policy": "Record CPU, RAM, GPU, operating system, Python, and library versions for every experiment session.",
+    "scope_warning": "Do not report results until all planned model/size/seed combinations have completed successfully."
+  }
+}

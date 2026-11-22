@@ -1,0 +1,103 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,booktabs,graphicx,tikz}
+\usepackage[backend=biber,style=ieee,sorting=none,maxbibnames=6]{biblatex}
+\addbibresource{references.bib}
+\usetikzlibrary{arrows.meta,positioning}
+\title{Accuracy--Efficiency Trade-offs of Naive Bayes, Logistic Regression, and DistilBERT for IMDB Sentiment Classification}
+\author{\IEEEauthorblockN{Arailym Amze \and Bayan Valikhanova}\\\IEEEauthorblockA{Research Methods Project}}
+
+\renewcommand{\baselinestretch}{1.18}
+\begin{document}
+\maketitle
+\begin{abstract}
+Sentiment classification is a common natural language processing task, but choosing a classifier requires balancing predictive quality with computational cost. This paper presents a reproducible experimental design for comparing TF--IDF with Multinomial Naive Bayes, TF--IDF with Logistic Regression, and fine-tuned DistilBERT on binary IMDB movie-review sentiment classification. The registered study varies the number of training reviews (1,000, 5,000, and 25,000), keeps the official 25,000-review test split fixed, and plans five matched random-seed repetitions. The primary outcome is the DistilBERT-minus-Logistic-Regression accuracy difference, evaluated against a prespecified practical threshold of two percentage points. Secondary outcomes include positive-class F1, training time, prediction time, and a cautiously interpreted accuracy-per-minute ratio. The current repository contains a small, ten-review demonstration pipeline for the two classical classifiers; it does not yet contain full-dataset experiments or a trained DistilBERT model. Consequently, this draft reports implementation status and an explicit comparison protocol rather than fabricated empirical performance. We specify the architecture, measurement equations, validity threats, and next steps needed to produce a defensible accuracy--efficiency comparison. The design aims to distinguish operational reproducibility from substantive evidence about model superiority.
+\end{abstract}
+\begin{IEEEkeywords}
+sentiment analysis, IMDB, text classification, Logistic Regression, Naive Bayes, DistilBERT
+\end{IEEEkeywords}
+\section{Introduction}\label{sec:intro}
+Movie-review sentiment classification maps natural-language opinions into positive and negative labels. Earlier work established machine-learning baselines for this task \cite{pang2002}; the IMDB benchmark later provided a standard evaluation resource \cite{maas2011}. Reviews can express negation, sarcasm, and domain-specific language, making classification harder than keyword counting \cite{medhat2014}. Sparse term weighting \cite{salton1988} and linear models \cite{fan2008} offer efficient alternatives to contextual language models based on transformer pretraining \cite{devlin2019}. DistilBERT compresses BERT through knowledge distillation \cite{sanh2019}, but architectural sophistication alone does not establish a worthwhile gain under constrained resources.
+
+\textit{Research gap:} reported accuracy alone does not answer whether a potential gain warrants added training and inference cost across small and large labeled-data budgets. The present project proposes a controlled, matched-sample comparison of three classifiers on a common IMDB test set. Its contributions are: (1) a prespecified practical improvement threshold for a transformer-versus-linear comparison; (2) a shared three-size, five-seed sampling protocol; (3) joint predictive and computational metrics with reproducibility guardrails; and (4) a working classical-model smoke-test pipeline that makes the planned full study auditable. Section~\ref{sec:method} describes the design, Section~\ref{sec:results} distinguishes current evidence from planned analyses, and Section~\ref{sec:conclusion} discusses limitations.
+
+\section{Methodology}\label{sec:method}
+\subsection{Problem and hypotheses}
+Let $D_{\rm tr}=\{(x_i,y_i)\}_{i=1}^{25000}$ denote the official IMDB training split and $D_{\rm te}$ its separate 25,000-review test split, where $y_i\in\{0,1\}$. For model $m$, sample size $n$, and seed $s$, training produces $f_{m,n,s}(x)$. The independent variables are classifier family and $n\in\{1000,5000,25000\}$. The primary paired accuracy gap is defined in (\ref{eq:gap}).
+\begin{equation}\label{eq:gap}
+\begin{aligned}\Delta_{n,s}&=100(A_{\mathrm{DistilBERT},n,s}-A_{\mathrm{LR},n,s}),\\
+A&=\frac{1}{|D_{\rm te}|}\sum_i\mathbf{1}[\hat y_i=y_i].\end{aligned}
+\end{equation}
+RQ1 tests whether the mean gap at $n=25000$ exceeds 2 percentage points; RQ2 asks whether the gap at $n=1000$ exceeds the gap at $n=25000$; RQ3 asks whether Logistic Regression has greater accuracy per training minute than DistilBERT. These are hypotheses, not findings.
+\subsection{Pipeline and reproducibility}
+The architecture in Fig.~\ref{fig:pipeline} separates the existing prototype from the proposed full experiment. Stratified samples will use identical review identifiers for each model within a seed, without touching the fixed test set. TF--IDF features feed Multinomial Naive Bayes \cite{mccallum1998} and Logistic Regression; a separately pinned transformer environment will fine-tune DistilBERT. All models will share label definitions and evaluation code. The current Python prototype uses scikit-learn \cite{pedregosa2011}.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=2mm, every node/.style={font=\scriptsize}, b/.style={draw,rounded corners,align=center,minimum height=5mm,text width=0.78\columnwidth}, >=Latex]
+\node[b] (d) {IMDB training split / fixed test split};
+\node[b,below=of d] (s) {Stratified subsets: 1k, 5k, 25k; five seeds};
+\node[b,below=of s] (m) {TF--IDF + NB / TF--IDF + LR / DistilBERT};
+\node[b,below=of m] (e) {Common evaluation: accuracy, F1, time, resources};
+\draw[->] (d)--(s);\draw[->] (s)--(m);\draw[->] (m)--(e);
+\end{tikzpicture}
+\caption{Registered full-study workflow; only the small classical-model prototype is currently implemented.}\label{fig:pipeline}
+\end{figure}
+
+\subsection{Metrics and controls}
+Besides accuracy, the positive-class F1 score in (\ref{eq:f1}) accounts for precision and recall \cite{powers2011}. Wall-clock fitting time $T_{m,n,s}$ and prediction seconds per 1,000 reviews are recorded separately. Accuracy per minute is $100A/(T/60)$; very short training times make this ratio unstable. Paired-seed uncertainty will be reported with 95\% intervals, with assumptions and procedures specified before interpretation \cite{demsar2006}. Environment versions, hardware, failure counts, and measured peak RAM/CPU will be logged.
+\begin{equation}\label{eq:f1}
+F_1=\frac{2PR}{P+R},\quad P=\frac{TP}{TP+FP},\quad R=\frac{TP}{TP+FN}.
+\end{equation}
+
+\section{Results and Discussion}\label{sec:results}
+\subsection{Current implementation status}
+The available project documentation describes a ten-review illustrative CSV and a runnable script that trains TF--IDF Naive Bayes and Logistic Regression and records accuracy, F1, fitting time, and prediction time. These runs are \emph{smoke tests}, not valid estimates of generalization on the official IMDB benchmark. No numeric scores are asserted because the corresponding generated result file has not been provided for verification. DistilBERT fine-tuning, five-seed repetition, full-data loading, and resource instrumentation remain planned. Table~\ref{tab:status} gives a fair comparison without implying unobserved outcomes.
+\begin{table}[t]
+\centering\caption{Classifier comparison and evidence status}\label{tab:status}
+\scriptsize
+\begin{tabular}{@{}p{0.24\columnwidth}p{0.32\columnwidth}p{0.33\columnwidth}@{}}
+\toprule
+Model & Current prototype & Full IMDB result \\
+\midrule
+TF--IDF + NB & Implemented (micro sample) & Not measured \\
+TF--IDF + LR & Implemented (micro sample) & Not measured \\
+DistilBERT & Not implemented in prototype & Not measured \\
+\bottomrule
+\end{tabular}
+\end{table}
+\subsection{Planned quantitative comparison}
+Figure~\ref{fig:matrix} visualizes the planned experiment matrix rather than measured scores. For each of the nine model--size combinations, five matched-seed runs are required (45 model runs in total). A final results table will report mean test accuracy, F1, training minutes, inference seconds per 1,000 reviews, and uncertainty. The 25k-review DistilBERT--LR paired gap will be compared with the two-point criterion. Differences at 1k and 25k will address RQ2; timing-normalized accuracy will address RQ3. The classical methods also provide useful computational reference points, as efficient text classification has been demonstrated in prior research \cite{joulin2017}.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.75cm,y=0.38cm,font=\scriptsize]
+\foreach \x/\lab in {0/1k,1/5k,2/25k}{\node at (\x+1,3.6) {\lab};}
+\foreach \y/\lab in {0/DistilBERT,1/LR,2/NB}{\node[anchor=east] at (0.45,\y+0.5) {\lab};}
+\foreach \x in {0,1,2}{\foreach \y in {0,1,2}{\draw[fill=gray!12] (\x+0.65,\y+0.12) rectangle (\x+1.35,\y+0.88);\node at (\x+1,\y+0.5) {5};}}
+\end{tikzpicture}
+\caption{Planned run matrix. Each cell requires five matched seeds; numbers are run counts, not accuracy values.}\label{fig:matrix}
+\end{figure}
+\subsection{Interpretation boundaries}
+The current prototype establishes that the measurement workflow can be exercised on illustrative data; it does not establish which model is most accurate, how the accuracy gap changes with training size, or which approach is most efficient. Reporting numerical conclusions before running the full protocol would confound engineering validation with scientific inference. The eventual discussion should distinguish practical significance from statistical uncertainty and avoid attributing observed differences solely to model architecture when preprocessing and tuning policies differ.
+
+\subsection{Prespecified analysis and reporting plan}
+A central concern in a three-model benchmark is that apparent improvements can arise from inconsistent data preparation rather than the classifier itself. We therefore propose generating training-subset identifiers once per random seed and reusing those identifiers across all three classifiers. Stratification will preserve the class proportions in the official training partition. A held-out test partition will never contribute vocabulary fitting, parameter selection, or early stopping. The vectorizer will be fit on the selected training reviews only. For the transformer, the pretrained tokenizer and checkpoint revision will be recorded along with truncation length, optimization schedule, and batch size. This separation is especially important because TF--IDF and contextual tokenization do not share the same feature representation.
+
+Each run should produce a machine-readable record with model name, training size, seed, dataset version, sample identifiers, hyperparameters, test metrics, fitting and inference duration, and execution environment. Missing or failed runs should remain visible rather than silently disappearing from aggregates. Model comparisons will be paired by seed; means and interval estimates will be calculated from the corresponding paired differences, not by treating predictions on the same test reviews as independent experiments. The number of repeated runs is small, so uncertainty estimates will be interpreted cautiously. An exploratory analysis may inspect F1 and latency, but the two-percentage-point accuracy threshold remains the primary practical criterion.
+
+The eventual paper should include a measured accuracy-by-training-size plot, a timing plot with explicit units, and a numerical table for each model. In particular, the distinction between training and inference costs matters: a system retrained rarely but queried frequently may value inference speed more than one-time fitting speed. Conversely, a low-resource setting with frequent retraining may favor the linear baseline. These are use-case considerations, not predictions about the still-unmeasured experiment. The registered efficiency ratio also has a denominator problem: when training finishes almost instantaneously, minor timer variation can produce a large apparent ratio. Absolute training and inference times will therefore be reported alongside the ratio, rather than treating it as a complete resource-efficiency measure.
+
+\subsection{Reproducibility checklist}
+The full experiment will be considered reproducible only when its code, pinned dependencies, dataset provenance, random seeds, model checkpoints, hardware specification, and result files are available together. Reproducibility is distinct from validity: rerunning an illustrative ten-review test may confirm that a script executes but cannot demonstrate generalization to real movie reviews. The prototype is consequently described as an engineering milestone. Claims about comparative predictive performance must await the full dataset and the completed transformer implementation.
+
+earpage
+\section{Limitations and Conclusion}\label{sec:conclusion}
+\textit{Threats to validity:} The micro sample is too small and artificial to support external validity. Fixed train/test separation reduces leakage risk, but repeated choices informed by test outcomes could still bias evaluation. Different hardware, tokenizer settings, hyperparameters, and optimization budgets threaten fair timing comparisons. Five seeds characterize limited sampling variation, not all sources of uncertainty. The IMDB domain also limits transfer to other languages and review genres.
+
+\textit{Conclusion:} This draft formalizes RQ1--RQ3 and documents an operational two-baseline prototype, but it cannot accept or reject any research hypothesis. Future work will run the registered full-IMDB protocol, implement DistilBERT, log hardware and failures, and publish measured comparisons with confidence intervals.
+\subsection{Practical implications and next steps}
+The proposed comparison has two distinct audiences. Researchers need to know whether any transformer improvement is stable across matched training subsets and exceeds the predeclared practical threshold. Practitioners also need the absolute time and resource requirements of that improvement. A model with the highest accuracy is not automatically the best deployment choice if it imposes substantial computational expense. Equally, a faster baseline cannot be called superior without acknowledging possible losses in classification quality. This is why the study registers accuracy, F1, training time, and prediction time together rather than selecting a single convenient metric after observing results.
+
+To complete the research, the team should first download and document the official dataset and verify the fixed test partition. Next, the three training subsets should be generated for each seed and their identifiers saved. The two classical baselines should then be run on every subset, followed by the separately configured DistilBERT experiment. Every run should produce a result file, including failures, so that all comparisons are traceable. Finally, an analysis script should aggregate the paired results, compute uncertainty intervals, and generate publication-ready tables and plots. Until those steps are finished, no performance ranking, statistical significance statement, or acceptance of the research hypotheses is justified. This explicit separation between implemented functionality and pending evidence is a central quality safeguard for the present paper draft.
+
+\printbibliography[title={References}]
+\end{document}

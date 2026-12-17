@@ -1,0 +1,165 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,booktabs,graphicx,tikz}
+\usepackage{url}
+\usetikzlibrary{arrows.meta,positioning}
+\title{Accuracy--Efficiency Trade-offs of Naive Bayes, Logistic Regression, and DistilBERT for IMDB Sentiment Classification}
+\author{\IEEEauthorblockN{Arailym Amze and Bayan Valikhanova}\IEEEauthorblockA{Research Methods Project}}
+
+\renewcommand{\baselinestretch}{1.18}
+\begin{document}
+\maketitle
+\begin{abstract}
+How much accuracy does a transformer add when labeled movie reviews are scarce, and what does that gain cost on a CPU? We compare TF--IDF Naive Bayes, TF--IDF Logistic Regression and DistilBERT on the same 25,000 IMDB test reviews. In eight completed runs with one random seed, DistilBERT exceeded Logistic Regression by 5.12 percentage points at 1,000 training reviews and 3.14 points at 5,000. At 5,000 reviews, the two models took 2,233 and 2.37 seconds to train, respectively. Logistic Regression reached 89.48\% accuracy with all 25,000 training reviews. The corresponding DistilBERT run is missing, leaving the planned full-data comparison open.
+\end{abstract}
+\begin{IEEEkeywords}
+sentiment analysis, IMDB, text classification, Logistic Regression, Naive Bayes, DistilBERT
+\end{IEEEkeywords}
+\section{Introduction}\label{sec:intro}
+Movie-review sentiment classification maps natural-language opinions into positive and negative labels. Earlier work established machine-learning baselines for this task \cite{pang2002}; the IMDB benchmark later provided a standard evaluation resource \cite{maas2011}. Reviews can express negation, sarcasm, and domain-specific language, making classification harder than keyword counting \cite{medhat2014}. Sparse term weighting \cite{salton1988} and linear models \cite{fan2008} offer efficient alternatives to contextual language models based on transformer pretraining \cite{devlin2019}. DistilBERT compresses BERT through knowledge distillation \cite{sanh2019}, but architectural sophistication alone does not establish a worthwhile gain under constrained resources.
+
+\textit{Research gap:} reported accuracy alone does not answer whether a potential gain warrants added training and inference cost across small and large labeled-data budgets. We study this choice at three training sizes. We report the observed gains at the two sizes shared by all models and compare them with the time each model took to train and predict. We also identify which questions from the original five-seed design remain open.
+\section{Methodology}\label{sec:method}
+\subsection{Problem and hypotheses}
+Let $D_{\rm tr}=\{(x_i,y_i)\}_{i=1}^{25000}$ denote the official IMDB training split and $D_{\rm te}$ its separate 25,000-review test split, where $y_i\in\{0,1\}$. For model $m$, sample size $n$, and seed $s$, training produces $f_{m,n,s}(x)$. The independent variables are classifier family and $n\in\{1000,5000,25000\}$. The primary paired accuracy gap is defined in (\ref{eq:gap}).
+\begin{equation}\label{eq:gap}
+\begin{aligned}\Delta_{n,s}&=100(A_{\mathrm{DistilBERT},n,s}-A_{\mathrm{LR},n,s}),\\
+A&=\frac{1}{|D_{\rm te}|}\sum_i\mathbf{1}[\hat y_i=y_i].\end{aligned}
+\end{equation}
+RQ1 tests whether the mean gap at $n=25000$ exceeds 2 percentage points; RQ2 asks whether the gap at $n=1000$ exceeds the gap at $n=25000$; RQ3 asks whether Logistic Regression has greater accuracy per training minute than DistilBERT. These are hypotheses, not findings.
+\subsection{Pipeline and reproducibility}
+The IMDB metadata lists 12,500 positive and 12,500 negative reviews in each official split. The configuration calls for one shuffle of the training split per seed and nested prefixes of that order. The saved log contains the seed and sample size but lacks review identifiers, so exact subset matching cannot be checked.
+
+The configuration specifies up to 50,000 TF--IDF unigram and bigram features for Multinomial Naive Bayes (NB, $\alpha=1$) \cite{mccallum1998} and Logistic Regression (LR, $C=1$) \cite{pedregosa2011}. NB provides a low-cost text baseline. LR uses the same features and learns a linear decision boundary. The DistilBERT configuration specifies two epochs, a 256-token limit, a training batch size of 16 and a learning rate of $2\times10^{-5}$. These settings describe the intended protocol. The log does not record all training options.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=2mm, every node/.style={font=\scriptsize}, b/.style={draw,rounded corners,align=center,minimum height=5mm,text width=0.78\columnwidth}, >=Latex]
+\node[b] (d) {IMDB training split / fixed test split};
+\node[b,below=of d] (s) {Training sizes: 1k, 5k, 25k (planned)};
+\node[b,below=of s] (m) {TF--IDF + NB / TF--IDF + LR / DistilBERT};
+\node[b,below=of m] (e) {Common evaluation: accuracy, F1, time, resources};
+\draw[->] (d)--(s);\draw[->] (s)--(m);\draw[->] (m)--(e);
+\end{tikzpicture}
+\caption{Study design. Table~\ref{tab:runs} lists completed runs.}\label{fig:pipeline}
+\end{figure}
+
+\subsection{How the classifiers use a review}
+TF--IDF combines a term's frequency in a review with a weight that falls as the term appears in more training documents. The vocabulary includes pairs of adjacent words, so a phrase such as \emph{not good} can have its own feature. The configuration excludes terms found in fewer than two documents or more than 95\% of the training documents.
+
+Given a feature vector $x$, NB adds a log prior to a weighted sum of class-specific log probabilities. LR instead estimates the probability of a positive label using a linear score:
+\begin{equation}
+ p(y=1\mid x)=\frac{1}{1+\exp[-(w^\top x+b)]}.
+\end{equation}
+Here $w$ assigns a weight to each feature and $b$ is an intercept. Using the same representation for both baselines helps separate the effect of changing the classifier from that of changing the input features.
+
+DistilBERT starts with weights learned from a large text corpus. Its attention layers allow the same word to have different representations in different sentences. Fine-tuning adapts these representations to the two sentiment labels. The model can therefore use information learned before seeing the IMDB labels. A cost is that it must process token sequences at prediction time. The 256-token limit also creates a risk for long reviews that save their final judgment for the end.
+
+\subsection{Metrics and controls}
+Besides accuracy, the positive-class F1 score in (\ref{eq:f1}) accounts for precision and recall \cite{powers2011}. Wall-clock fitting time $T_{m,n,s}$ and prediction seconds per 1,000 reviews are recorded separately. Accuracy per minute is $100A/(T/60)$; very short training times make this ratio unstable. With one seed per observed setting, variation across seeds cannot be estimated. We report individual runs and reserve formal paired comparisons for repeated measurements \cite{demsar2006}.
+\begin{equation}\label{eq:f1}
+F_1=\frac{2PR}{P+R},\quad P=\frac{TP}{TP+FP},\quad R=\frac{TP}{TP+FN}.
+\end{equation}
+
+\section{Results and Discussion}\label{sec:results}
+\subsection{Coverage and observed scores}
+The CPU log contains eight successful evaluations and eight warm-up records. We excluded the warm-ups before aggregating scores. All eight evaluations used seed 42 and the same test-set size. The original design called for 45 evaluations across five seeds. Table~\ref{tab:runs} shows each available result once.
+
+\begin{table}[t]
+\centering
+\caption{Single-run results. Fit is training time in seconds. Prediction is the logged average in milliseconds per review.}
+\label{tab:runs}
+\footnotesize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Model & Train size & Acc. (\%) & F1 & Fit (s) & Pred. (ms)\\
+\midrule
+DistilBERT & 1,000 & 85.79 & 0.8541 & 964.62 & 124.404 \\
+LR & 1,000 & 80.67 & 0.8051 & 1.00 & 0.447 \\
+NB & 1,000 & 79.86 & 0.7713 & 1.11 & 0.526 \\
+DistilBERT & 5,000 & 89.27 & 0.8948 & 2233.01 & 65.399 \\
+LR & 5,000 & 86.13 & 0.8616 & 2.37 & 0.228 \\
+NB & 5,000 & 84.99 & 0.8399 & 2.64 & 0.241 \\
+LR & 25,000 & 89.48 & 0.8952 & 11.07 & 0.253 \\
+NB & 25,000 & 86.89 & 0.8660 & 10.23 & 0.244 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{reports/figures/fig1_accuracy_vs_training_size.pdf}
+\caption{Test accuracy by training size. Wilson intervals describe uncertainty over test examples. They do not measure variation across training seeds.}
+\label{fig:accuracy}
+\end{figure}
+
+\subsection{What did more labels change?}
+At 1,000 training reviews, DistilBERT classified 1,279 more test reviews correctly than LR. At 5,000, the difference was 785 reviews. These counts follow from the unrounded accuracy gaps of 0.05116 and 0.03140 on 25,000 examples. The gap narrowed by 1.98 percentage points after rounding. Both observed gaps exceed two points, but the original threshold applies to 25,000 training reviews. Without that DistilBERT result, RQ1 and RQ2 remain open.
+
+LR outperformed NB at all three sizes. At 25,000 training reviews, LR achieved 89.48\% accuracy and 0.8952 F1, compared with 86.89\% and 0.8660 for NB. The LR score at this size was close to DistilBERT's 89.27\% at 5,000. The two systems used different amounts of labeled data, so this comparison concerns annotation budgets.
+
+\subsection{Which errors account for the difference?}
+A higher accuracy can hide a penalty for one class. For example, a classifier that predicts positive sentiment more often can miss fewer positive reviews while incorrectly accepting more negative ones. We therefore examined the two error counts separately. This is an exploratory check based on aggregate scores.
+
+Let $N=25{,}000$ and let $E=N(1-A)$ be the number of incorrect labels. Under the study's positive-class binary F1 definition, $E=FP+FN$. Substitution in the F1 formula gives
+\begin{equation}
+ F_1=\frac{2TP}{2TP+E},\qquad
+ TP=\frac{F_1 E}{2(1-F_1)}.
+\end{equation}
+The test set has 12,500 positive reviews, so $FN=12{,}500-TP$ and $FP=E-FN$. We used the full precision in the log. For every row, the resulting integer counts reproduce both logged scores to within $10^{-12}$. Applying the same formula to rounded percentages in Table~\ref{tab:runs} can yield different counts. The calculation requires binary F1 and the stated class totals. It would be invalid for a macro-averaged F1 score.
+
+\begin{table}[t]
+\centering
+\caption{Derived errors by training size. FN counts positive reviews classified as negative. FP counts negative reviews classified as positive. Each class contains 12,500 reviews.}
+\label{tab:errors}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & Train size & FN & FP & Total errors\\
+\midrule
+NB & 1,000 & 4,006 & 1,030 & 5,036\\
+LR & 1,000 & 2,518 & 2,314 & 4,832\\
+DistilBERT & 1,000 & 2,101 & 1,452 & 3,553\\
+\midrule
+NB & 5,000 & 2,657 & 1,096 & 3,753\\
+LR & 5,000 & 1,707 & 1,760 & 3,467\\
+DistilBERT & 5,000 & 1,091 & 1,591 & 2,682\\
+\midrule
+NB & 25,000 & 1,906 & 1,372 & 3,278\\
+LR & 25,000 & 1,263 & 1,367 & 2,630\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At 5,000 training reviews, DistilBERT made 616 fewer false negatives and 169 fewer false positives than LR. Thus about 78\% of the net reduction came from positive reviews. At 1,000 training reviews the pattern reversed. Of the 1,279 fewer errors, 862 came from fewer false positives and 417 from fewer false negatives. The class contributing most to the difference changed with the training sample.
+
+Table~\ref{tab:errors} also explains a feature of the NB results. At 1,000 training examples, NB and LR differed by only 204 errors overall. Yet NB missed 1,488 more positive reviews and produced 1,284 fewer false positives. A reader interested in retrieving positive reviews would therefore see a larger difference than overall accuracy suggests. The log cannot establish whether changing the decision threshold would preserve that advantage on new data.
+
+\subsection{Cost of the observed gain}
+At 5,000 reviews, DistilBERT took about 37 minutes to train. LR took 2.37 seconds. Using the unrounded times, LR achieved roughly 2,181 accuracy percentage points per training minute and DistilBERT achieved 2.40. This descriptive result favors LR for RQ3 at this size. The ratio becomes very large for short fits, so the absolute times in Table~\ref{tab:runs} are easier to use for planning.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{reports/figures/fig2_inference_latency_distribution.pdf}
+\caption{Each dot is a run average. The boxes combine training sizes, with three observations per classical model and two for DistilBERT.}
+\end{figure}
+
+\subsection{What can be reproduced from the log?}
+The project repository\footnote{\url{https://github.com/araiamze1312/imdb-sentiment-research}} contains the original JSONL log, configuration and dataset metadata. Each evaluation records the classifier, training size, seed, test count, accuracy, F1 and elapsed times. The recorded environment was Windows 11 on CPU, with Python 3.13.9, NumPy 2.2.6, pandas 2.2.3 and scikit-learn 1.6.1.
+
+We selected successful evaluation rows, grouped them by classifier and training size, and rebuilt the summary. Each group contains one observation. The regenerated values matched the archived CSV. This check establishes that the tables can be traced to the log. Independent scoring requires the predicted labels, and reproducing training also requires the original training implementation. Neither is present in the archive.
+
+\section{Limitations}
+The log records aggregate scores. Without individual predictions, we cannot count disagreements on the same reviews or identify the particular phrases that caused errors. One seed also leaves the effects of training order and sample choice unresolved. The results apply to English movie reviews. Other domains and languages require separate evaluation.
+
+Timing deserves additional caution. The classical pipelines timed all 25,000 reviews after a warm-up. For DistilBERT, the logged total time and per-review average imply 24,872 timed reviews, consistent with excluding 128 warm-up reviews. Future runs should use the same timing window and record the exact denominator. These CPU timings are specific to the measured setup.
+
+\subsection{Practical choice and responsible use}
+A team that uses the classifier to flag negative feedback may give a higher cost to negative reviews predicted as positive. Under this rule, NB at 5,000 training reviews missed 1,096 negative reviews, compared with 1,591 for DistilBERT. The price of this lower count was 1,566 additional positive reviews flagged as negative. Choosing a model for this task requires an explicit cost for unnecessary review and for overlooked complaints.
+
+These results describe the labels assigned to movie reviews. A label gives limited information about the person who wrote a review. For a new application, a team should check errors on representative examples before using the predictions to prioritize responses. Retaining row identifiers and predicted labels separately from review text would allow paired comparisons while limiting redistribution of user-written content.
+
+\section{Conclusion}\label{sec:conclusion}
+With 5,000 labeled reviews, DistilBERT gained 3.14 accuracy points over LR at a cost of about 37 extra minutes of CPU training. LR offers a practical option when fast retraining matters. The next priority is to run DistilBERT on the full training split and repeat the matched comparisons across seeds. Saving review identifiers and paired predictions would also allow independent checks of the reported scores.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}

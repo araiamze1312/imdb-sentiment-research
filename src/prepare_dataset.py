@@ -19,8 +19,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from datasets import load_dataset
-import datasets
+from importlib.metadata import version
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,19 +60,28 @@ def export_split(dataset_split, output_path: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="configs/experiment.json")
+    parser.add_argument("--parquet-dir", type=Path,
+                        help="Directory with official train.parquet and test.parquet files")
     args = parser.parse_args()
 
     config_path = (ROOT / args.config).resolve()
     config = json.loads(config_path.read_text(encoding="utf-8"))
 
     print(f"Loading dataset: {config['dataset_id']}")
-    dataset = load_dataset(
-        config["dataset_id"],
-        revision=config.get("dataset_revision")
-    )
-
     train_name = config["train_split"]
     test_name = config["test_split"]
+    if args.parquet_dir:
+        import pyarrow.parquet as parquet
+
+        dataset = {name: parquet.read_table(args.parquet_dir / f"{name}.parquet").to_pylist()
+                   for name in (train_name, test_name)}
+    else:
+        from datasets import load_dataset
+
+        dataset = load_dataset(config["dataset_id"], revision=config.get("dataset_revision"),
+                               split=[train_name, test_name])
+        dataset = dict(zip((train_name, test_name), dataset))
+
     if train_name not in dataset or test_name not in dataset:
         raise ValueError(f"Expected splits '{train_name}' and '{test_name}'.")
 
@@ -109,7 +117,7 @@ def main() -> None:
         "environment": {
             "python": sys.version,
             "platform": platform.platform(),
-            "datasets_version": datasets.__version__,
+            "datasets_version": version("datasets"),
         },
         "warning": (
             "This metadata confirms dataset preparation only. It contains no "
@@ -117,7 +125,7 @@ def main() -> None:
         ),
     }
 
-    metadata_path = (ROOT / config["metadata_path"]).resolve()
+    metadata_path = ROOT / config["output_dir"] / "local_metadata.json"
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
     metadata_path.write_text(
         json.dumps(metadata, indent=2, ensure_ascii=False) + "\n",

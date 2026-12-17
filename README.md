@@ -1,8 +1,10 @@
-﻿# IMDB Sentiment Classification: AccuracyвЂ“Efficiency Trade-offs
+# IMDB sentiment classification: accuracy and CPU time
 
 **Authors:** Amze Arailym and Bayan Valikhanova  
-**Course deliverables:** Task 2 and Task 3 
+**Course deliverables:** Final exam, Tasks 2 and 3
 **Research area:** Machine Learning / Natural Language Processing
+
+[Exam paper](IMDB_Paper.pdf) | [Training instructions](#training-code-and-data) | [Saved evaluation log](data/raw/test_run.jsonl)
 
 ## 1. Research Overview
 
@@ -110,7 +112,7 @@ The experiment is incomplete, so these observations should not be interpreted as
 - DistilBERT with 25,000 training examples has not been completed.
 - Results do not yet support comparisons across random seeds or reliable seed-level confidence intervals.
 - Experiments were conducted on CPU, which makes DistilBERT computationally expensive.
-- The current classical-model inference timing implementation repeats the initial warm-up examples in the timed full-test prediction pass. This may affect reported latency.
+- The archived classical-model inference timing implementation repeats the initial warm-up examples in the timed full-test prediction pass. This may affect reported latency.
 - The latency distribution is based on a small number of completed runs.
 
 ## 8. Domain Model
@@ -125,61 +127,58 @@ The experiment configuration is stored in:
 
 `configs/experiment.json`
 
-Dataset preparation:
+### Rebuild the published summary and figures from the saved log
+
+From the project root in a fresh Python 3.11 environment, run:
 
 ```powershell
+python -m pip install -r requirements-report.txt
+python reproduce.py
+```
+
+Outputs in reports/rebuilt/ include the summary, both figures and derived_counts.csv. Counts assume positive-class binary F1 and 12,500 positives. The script verifies the recovered scores against all eight saved rows. For dataset download, install requirements-train.txt.
+
+The input is [the original CPU log](data/raw/test_run.jsonl). The summary excludes warm-ups. These commands aggregate saved scores and redraw the figures. The log contains no individual predictions for independent scoring.
+
+### Training code and data
+
+The new CPU implementation reconstructs the protocol from the configuration. The original script that produced the eight archived runs was unavailable. The archived results and new runs have separate output directories. Model initialization, subset order, software versions and timing can differ.
+
+Use a clean Python 3.11–3.13 environment. The first run needs internet access for Hugging Face data and model weights. The original Dockerfile and requirements.txt support the earlier ten-row classical demo.
+
+```powershell
+python -m pip install -r requirements-train.txt
+python src/train.py --smoke
 python src/prepare_dataset.py
+python src/train.py --models naive_bayes logistic_regression --sizes 1000 --seeds 42
 ```
 
-Benchmark execution:
+The smoke test exercises all three models on six training and four test examples. Its scores are for debugging only. For offline use, supply --parquet-dir PATH to prepare_dataset.py with train.parquet and test.parquet from the pinned dataset, and --local-model PATH to train.py with a local DistilBERT tokenizer, config and model.safetensors. Training checks the exported CSV hashes against the archived metadata.
+
+Run the complete grid with the following command. This involves 45 fits, including 15 transformer runs. Allow substantial CPU time and several GB of disk space.
 
 ```powershell
-python src/benchmark.py --config configs/experiment.json
+python src/train.py
 ```
 
-Data processing:
+For a single transformer run use python src/train.py --models distilbert --sizes 5000 --seeds 42. Each seed produces one NumPy permutation. All models share nested prefixes. The transformer uses AdamW, linear decay with warm-up and dynamic padding. Fit time includes tokenization during training and excludes model download and saving. Prediction time includes text preprocessing. All models time the entire test set after separate warm-up batches.
+
+### Verification on the pinned IMDB files
+
+The train and test CSVs matched both archived SHA-256 hashes. With seed 42 and 1,000 training reviews, the reconstructed NumPy permutation gave 75.792% accuracy for NB and 79.520% for LR on 25,000 test reviews. The historical log gives 79.856% and 80.672%. The original row IDs are missing. The planning document calls for stratification, while experiment.json specifies shuffled prefixes. This implementation follows experiment.json. A separate stratified check also differed from the archived scores. The exact cause remains unresolved.
+
+DistilBERT completed a two-epoch smoke test with the pinned pretrained checkpoint. The archived transformer measurements are historical results. Rebuilding the report checks aggregation, while training produces a new experiment.
+
+## 10. New results and checkpoints
+
+The script prints the output directory under runs/imdb or runs/smoke. Each completed setting contains training IDs, predictions, environment details, configuration, warm-up and evaluation logs, and a fitted model. Re-running the command skips finished settings. Use one process per output directory. After a successful invocation, results.jsonl combines completed settings in that directory. Use the printed path in place of RUN_DIR below.
 
 ```powershell
-python src/process_data.py --input data/raw/test_run.jsonl --output data/processed/metrics_summary.csv
+python src/process_data.py --input RUN_DIR/results.jsonl --output RUN_DIR/summary.csv
+python src/visualize.py --log RUN_DIR/results.jsonl --summary RUN_DIR/summary.csv --outdir RUN_DIR/figures
 ```
 
-Visualization:
-
-```powershell
-python src/visualize.py
-```
-
-Analysis notebook:
-
-`notebooks/01_data_analysis.ipynb`
-
-## 10. Repository Structure
-
-```text
-.
-в”њв”Ђв”Ђ configs/
-в”‚   в””в”Ђв”Ђ experiment.json
-в”њв”Ђв”Ђ data/
-в”‚   в”њв”Ђв”Ђ raw/
-в”‚   в”‚   в””в”Ђв”Ђ test_run.jsonl
-в”‚   в””в”Ђв”Ђ processed/
-в”‚       в””в”Ђв”Ђ metrics_summary.csv
-в”њв”Ђв”Ђ docs/
-в”‚   в”њв”Ђв”Ђ METHODOLOGY_PASSPORT.md
-в”‚   в””в”Ђв”Ђ domain_model.md
-в”њв”Ђв”Ђ notebooks/
-в”‚   в””в”Ђв”Ђ 01_data_analysis.ipynb
-в”њв”Ђв”Ђ reports/
-в”‚   в””в”Ђв”Ђ figures/
-в”њв”Ђв”Ђ src/
-в”‚   в”њв”Ђв”Ђ benchmark.py
-в”‚   в”њв”Ђв”Ђ analyze_results.py
-в”‚   в”њв”Ђв”Ђ prepare_dataset.py
-в”‚   в”њв”Ђв”Ђ process_data.py
-в”‚   в””в”Ђв”Ђ visualize.py
-в”њв”Ђв”Ђ README.md
-в””в”Ђв”Ђ requirements.txt
-```
+The accuracy chart shows median accuracy and Wilson intervals for single-run settings only. The notebook is in notebooks/01_data_analysis.ipynb.
 
 ## 11. References
 

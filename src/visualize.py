@@ -7,6 +7,7 @@ import seaborn as sns
 
 def main():
     ap=argparse.ArgumentParser()
+    ap.add_argument("--log", default="data/raw/test_run.jsonl")
     ap.add_argument("--summary",default="data/processed/metrics_summary.csv")
     ap.add_argument("--outdir",default="reports/figures")
     a=ap.parse_args()
@@ -27,7 +28,10 @@ def main():
         hi=g.accuracy_wilson95_high.to_numpy()*100
         ax.plot(x,y,marker=marker,linestyle=ls,label=labels.get(model,model))
         # Error bars are Wilson binomial intervals, not between-run CIs.
-        ax.errorbar(x,y,yerr=[y-lo,hi-y],fmt="none",capsize=4)
+        single = g.successful_runs.to_numpy() == 1
+        if single.any():
+            ax.errorbar(x[single], y[single], yerr=[(y-lo)[single], (hi-y)[single]],
+                        fmt="none", capsize=4)
     ax.set_xscale("log")
     ax.set_xticks(sorted(d.training_size.unique()))
     ax.set_xticklabels([f"{int(x):,}" for x in sorted(d.training_size.unique())])
@@ -43,7 +47,7 @@ def main():
     # Figure 2: actual run-level inference latency observations; small n is explicitly shown.
     fig,ax=plt.subplots(figsize=(8,5))
     order=[m for m in ["naive_bayes","logistic_regression","distilbert"] if m in d.model.unique()]
-    raw=pd.read_json("data/raw/test_run.jsonl",lines=True)
+    raw=pd.read_json(a.log,lines=True)
     raw=raw[(raw.phase=="evaluation")&(raw.status=="success")].copy()
     raw["model"]=raw.model.map(labels).fillna(raw.model)
     sns.boxplot(data=raw,x="model",y="inference_ms_per_example",

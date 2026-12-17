@@ -14,3 +14,9 @@ results/*.json
 .env
 .DS_Store
 Thumbs.db
+
+reports/rebuilt/
+data/processed/imdb_train.csv
+data/processed/imdb_test.csv
+runs/
+data/processed/local_metadata.json
